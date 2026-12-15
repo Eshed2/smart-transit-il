@@ -19,6 +19,7 @@ import {
   haversine,
   parseLatLon,
   modeKind,
+  stopCodeOf,
 } from './planner.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -75,6 +76,7 @@ function simplifyMatch(m) {
   const street = [m.street, m.houseNumber].filter(Boolean).join(' ');
   return {
     id: m.id,
+    code: m.type === 'STOP' ? stopCodeOf(m) : null,
     type: m.type, // STOP | ADDRESS | PLACE
     name: m.name || street,
     detail: [street && street !== m.name ? street : '', area].filter(Boolean).join(', '),
@@ -105,6 +107,13 @@ const routes = {
     return { results };
   },
 
+  // diagnostic: raw field names of stop search results (public timetable data only)
+  async '/api/debug/stop-fields'(q) {
+    const text = q.get('q') || 'תחנה מרכזית';
+    const res = await transitous.geocode({ text, type: 'STOP', place: '31.78,35.0' });
+    return { sample: (Array.isArray(res) ? res : []).slice(0, 2) };
+  },
+
   async '/api/reverse'(q) {
     const lat = Number(req(q, 'lat'));
     const lon = Number(req(q, 'lon'));
@@ -121,7 +130,7 @@ const routes = {
     const seen = new Set();
     const stops = (Array.isArray(raw) ? raw : raw?.stops || [])
       .filter((s) => s?.stopId)
-      .map((s) => ({ name: s.name, stopId: s.stopId, lat: s.lat, lon: s.lon, dist: Math.round(haversine(s, { lat, lon })) }))
+      .map((s) => ({ name: s.name, stopId: s.stopId, code: stopCodeOf(s), lat: s.lat, lon: s.lon, dist: Math.round(haversine(s, { lat, lon })) }))
       .sort((a, b) => a.dist - b.dist)
       .filter((s) => (seen.has(s.stopId) ? false : seen.add(s.stopId)))
       .slice(0, 12);

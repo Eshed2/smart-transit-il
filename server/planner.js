@@ -71,11 +71,18 @@ export function parseLatLon(s) {
   return { lat: m[0], lon: m[1] };
 }
 
+// The number on the yellow stop sign (GTFS stop_code), if the data provides it.
+export function stopCodeOf(x) {
+  const v = x?.stopCode ?? x?.code ?? x?.stop_code ?? x?.platformCode ?? null;
+  return v === null || v === undefined || v === '' ? null : String(v);
+}
+
 function simplifyPlace(p) {
   if (!p) return null;
   return {
     name: p.name || '',
     stopId: p.stopId || null,
+    code: stopCodeOf(p),
     lat: p.lat,
     lon: p.lon,
     arrival: p.arrival || null,
