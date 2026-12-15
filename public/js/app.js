@@ -36,7 +36,7 @@ function autocomplete(input, list, { fetcher, onPick, minChars = 2 }) {
       .map(
         (m, i) => `<li role="option" data-i="${i}" aria-selected="${i === active}">
         <span class="ty">${m.type === 'STOP' ? 'תחנה' : m.type === 'ADDRESS' ? 'כתובת' : 'מקום'}</span>
-        <span><span class="t">${esc(m.name)}</span><br><span class="d">${esc(m.detail || '')}</span></span></li>`,
+        <span><span class="t">${esc(m.name)}</span>${m.code ? ` <span class="code">${esc(m.code)}</span>` : ''}<br><span class="d">${esc(m.detail || '')}</span></span></li>`,
       )
       .join('');
     list.hidden = !items.length;
@@ -73,11 +73,17 @@ function autocomplete(input, list, { fetcher, onPick, minChars = 2 }) {
     close();
     onPick(m);
   };
-  list.addEventListener('pointerdown', (e) => {
+  // Pick on a real tap only: 'click' does not fire when the finger scrolls the list.
+  list.addEventListener('mousedown', (e) => e.preventDefault()); // keep keyboard/focus on desktop
+  list.addEventListener('click', (e) => {
     const li = e.target.closest('li');
-    if (li) { e.preventDefault(); pick(+li.dataset.i); }
+    if (li) pick(+li.dataset.i);
   });
-  input.addEventListener('blur', () => setTimeout(close, 150));
+  // close only when touching outside the field and its list (not on blur,
+  // which fires while scrolling the list on phones)
+  document.addEventListener('pointerdown', (e) => {
+    if (!list.hidden && !list.contains(e.target) && e.target !== input) close();
+  });
 }
 
 const geo = () => (state.gps ? { lat: state.gps.lat, lon: state.gps.lon } : {});
@@ -167,7 +173,7 @@ $('gps').addEventListener('click', async () => {
       setLocMsg('');
       openSheet(
         'תחנות קרובות אליך',
-        `<ul class="list">${stops.map((s, i) => `<li><button type="button" data-i="${i}"><span>${esc(s.name)}</span><span class="mini">${s.dist} מ'</span></button></li>`).join('')}</ul>`,
+        `<ul class="list">${stops.map((s, i) => `<li><button type="button" data-i="${i}"><span>${esc(s.name)}${s.code ? ` <span class="code">${esc(s.code)}</span>` : ''}</span><span class="mini">${s.dist} מ'</span></button></li>`).join('')}</ul>`,
         (i) => {
           state.stop = stops[i];
           $('stop').value = stops[i].name;
@@ -306,7 +312,7 @@ async function selectTrip(c) {
     state.stopIndex = idx;
     const sel = $('nextStop');
     sel.innerHTML = trip.stops
-      .map((s, k) => `<option value="${k}"${k === idx ? ' selected' : ''}>${k + 1}. ${esc(s.name)} · ${fmtTime(s.arrival || s.departure)}</option>`)
+      .map((s, k) => `<option value="${k}"${k === idx ? ' selected' : ''}>${k + 1}. ${esc(s.name)}${s.code ? ` (${esc(s.code)})` : ''} · ${fmtTime(s.arrival || s.departure)}</option>`)
       .join('');
     $('nextStopBox').querySelector('label').textContent =
       state.mode === 'next' ? 'התחנה הבאה במסלול (אפשר לתקן)' : 'התחנה שבה אתה נמצא (אפשר לתקן)';
