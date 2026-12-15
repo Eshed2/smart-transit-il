@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a5cff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="נווט תחבורה">
+  <title>נווט תחבורה ציבורית</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="4" width="22" height="20" rx="5" fill="currentColor"/><rect x="8" y="8" width="16" height="7" rx="2" fill="#fff"/><circle cx="11" cy="19.5" r="1.8" fill="#fff"/><circle cx="21" cy="19.5" r="1.8" fill="#fff"/><rect x="8" y="24" width="3" height="4" rx="1" fill="currentColor"/><rect x="21" y="24" width="3" height="4" rx="1" fill="currentColor"/></svg>
+      <span>נווט תחבורה</span>
+    </div>
+    <span id="netState" class="net" hidden>אין חיבור</span>
+  </header>
+
+  <!-- ============ PLANNER ============ -->
+  <main id="viewPlan" class="view">
+    <h1>איפה לרדת, ואיך ממשיכים?</h1>
+
+    <form id="planForm" class="card form" autocomplete="off" novalidate>
+      <!-- 1. current bus -->
+      <section class="field">
+        <label for="line" class="lbl"><span class="num">1</span>באיזה קו אתה נוסע?</label>
+        <div class="row">
+          <input id="line" name="line" type="text" inputmode="text" placeholder="למשל 480" maxlength="8" required>
+          <button type="button" id="pickLine" class="btn ghost">בחר מרשימה</button>
+        </div>
+        <div id="lineChips" class="chips" hidden></div>
+      </section>
+
+      <!-- 2. where am I -->
+      <section class="field">
+        <span class="lbl"><span class="num">2</span>איפה אתה עכשיו?</span>
+        <div class="seg" role="radiogroup" aria-label="מצב תחנה">
+          <button type="button" role="radio" aria-checked="true" data-mode="next" class="on">התחנה הבאה</button>
+          <button type="button" role="radio" aria-checked="false" data-mode="current">אני בתחנה עכשיו</button>
+        </div>
+        <div class="row ac">
+          <input id="stop" type="text" placeholder="שם התחנה" aria-label="שם התחנה" aria-autocomplete="list" aria-controls="stopList">
+          <button type="button" id="gps" class="btn icon" aria-label="זהה לפי GPS" title="זהה לפי GPS">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          </button>
+          <ul id="stopList" class="ac-list" role="listbox" hidden></ul>
+        </div>
+        <div id="dirBox" class="sub" hidden>
+          <span class="mini">לאיזה כיוון?</span>
+          <div id="dirChips" class="chips"></div>
+        </div>
+        <div id="nextStopBox" class="sub" hidden>
+          <label for="nextStop" class="mini">התחנה הבאה במסלול (אפשר לתקן)</label>
+          <select id="nextStop"></select>
+        </div>
+        <p id="locMsg" class="msg" hidden></p>
+      </section>
+
+      <!-- 3. destination -->
+      <section class="field">
+        <label for="dest" class="lbl"><span class="num">3</span>לאן אתה רוצה להגיע?</label>
+        <div class="row ac">
+          <input id="dest" type="text" placeholder="כתובת, מקום או תחנה" aria-autocomplete="list" aria-controls="destList">
+          <ul id="destList" class="ac-list" role="listbox" hidden></ul>
+        </div>
+        <div id="recent" class="chips"></div>
+      </section>
+
+      <button id="planBtn" type="submit" class="btn primary big">תכנן לי את המסלול</button>
+      <p id="formMsg" class="msg err" hidden></p>
+    </form>
+
+    <p class="note">הנתונים מגיעים מלוחות הזמנים הרשמיים של משרד התחבורה (GTFS) דרך Transitous. זמנים מסומנים כ"זמן אמת" רק כשיש עדכון חי; אחרת הם לפי לוח הזמנים המתוכנן.</p>
+  </main>
+
+  <!-- ============ RESULTS ============ -->
+  <main id="viewResults" class="view" hidden>
+    <div class="res-head">
+      <button id="backBtn" class="btn ghost small" type="button">→ חזרה</button>
+      <div class="res-title">
+        <strong id="resTo"></strong>
+        <span id="resFrom" class="mini"></span>
+      </div>
+      <button id="refreshBtn" class="btn ghost small" type="button">רענן</button>
+    </div>
+
+    <div id="map" class="map" aria-label="מפה"></div>
+
+    <div class="sortbar">
+      <span class="mini">מיון:</span>
+      <div class="seg small" id="sortSeg">
+        <button type="button" data-sort="rec" class="on">מומלץ</button>
+        <button type="button" data-sort="time">זמן</button>
+        <button type="button" data-sort="transfers">החלפות</button>
+        <button type="button" data-sort="walk">הליכה</button>
+      </div>
+    </div>
+
+    <div id="partialMsg" class="msg" hidden></div>
+    <div id="cards" class="cards"></div>
+
+    <section class="card compare">
+      <h2>השוואה בין המסלולים</h2>
+      <div class="scroll"><table id="cmp"></table></div>
+    </section>
+
+    <section id="detail" class="card detail" hidden></section>
+    <div class="sticky-cta"><button id="startNav" class="btn primary big" type="button">התחל ניווט</button></div>
+  </main>
+
+  <!-- ============ NAVIGATION ============ -->
+  <main id="viewNav" class="view nav" hidden>
+    <div id="navMap" class="map nav-map"></div>
+    <section class="nav-panel">
+      <div id="navBanner" class="banner" hidden></div>
+      <div class="nav-step">
+        <div id="navIcon" class="leg-icon"></div>
+        <div>
+          <div id="navTitle" class="nav-title"></div>
+          <div id="navSub" class="nav-sub"></div>
+        </div>
+      </div>
+      <div class="nav-stats">
+        <div><span id="navStops" class="big-num">–</span><span class="mini" id="navStopsLbl">תחנות עד הירידה</span></div>
+        <div><span id="navEta" class="big-num">–</span><span class="mini">הגעה ליעד</span></div>
+      </div>
+      <div id="navNext" class="nav-next"></div>
+      <div class="nav-actions">
+        <button id="navPrev" class="btn ghost" type="button">שלב קודם</button>
+        <button id="navNextBtn" class="btn ghost" type="button">שלב הבא</button>
+        <button id="navReroute" class="btn ghost" type="button">חשב מחדש</button>
+        <button id="navStop" class="btn danger" type="button">סיום</button>
+      </div>
+      <p id="navMsg" class="msg" hidden></p>
+    </section>
+  </main>
+
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-head"><strong id="sheetTitle"></strong><button id="sheetClose" class="btn ghost small" type="button">סגור</button></div>
+      <div id="sheetBody"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <footer class="foot">
+    נתוני תחבורה: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous ומקורותיו</a> ·
+    מפה: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

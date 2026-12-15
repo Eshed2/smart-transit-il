@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: smart-transit-il
+    runtime: node
+    plan: free
+    buildCommand: "echo no build needed"
+    startCommand: "npm start"
+    healthCheckPath: /api/health
+    envVars:
+      - key: USER_AGENT
+        value: "SmartTransitIL/1.0 (change-me@example.com)"
+      - key: NODE_VERSION
+        value: "20"
