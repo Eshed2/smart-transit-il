@@ -103,10 +103,15 @@ export async function findTripCandidates(api, { stopId, line, mode = 'next', now
   // Busy stops (central stations, Azrieli…) can have hundreds of departures an hour,
   // so one "next N departures" query from 45 min ago may never reach "now".
   // Query several time windows and merge.
-  const windows = [-45, -15, 10, 40].map((m) => new Date(now + m * 60_000).toISOString());
-  const results = await Promise.allSettled(
-    windows.map((time) => api.stoptimes({ stopId, time, n: 150, radius: 150 })),
-  );
+  // Also ask for ARRIVALS, not only departures: on many intercity lines some stops
+  // are "drop-off only" in one direction, so they never appear as departures –
+  // but you can certainly be on that bus and get off there.
+  const windows = [-40, -10, 20].map((m) => new Date(now + m * 60_000).toISOString());
+  const queries = windows.flatMap((time) => [
+    { stopId, time, n: 150, radius: 150 },
+    { stopId, time, n: 150, radius: 150, arriveBy: true, direction: 'LATER' },
+  ]);
+  const results = await Promise.allSettled(queries.map((q) => api.stoptimes(q)));
   if (results.every((r) => r.status === 'rejected')) throw results[0].reason;
   const seenSt = new Set();
   const all = [];

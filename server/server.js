@@ -142,10 +142,15 @@ const routes = {
     const stopId = req(q, 'stopId', 'תחנה');
     // several windows so busy stops still show every line of the coming hour
     const now = Date.now();
+    // departures + arrivals (some stops are drop-off only in one direction)
     const res = await Promise.allSettled(
-      [-10, 20, 50].map((m) =>
-        transitous.stoptimes({ stopId, time: new Date(now + m * 60_000).toISOString(), n: 150, radius: 150 }),
-      ),
+      [-10, 25].flatMap((m) => {
+        const time = new Date(now + m * 60_000).toISOString();
+        return [
+          transitous.stoptimes({ stopId, time, n: 150, radius: 150 }),
+          transitous.stoptimes({ stopId, time, n: 150, radius: 150, arriveBy: true, direction: 'LATER' }),
+        ];
+      }),
     );
     if (res.every((r) => r.status === 'rejected')) throw res[0].reason;
     const all = res.flatMap((r) => (r.status === 'fulfilled' ? r.value?.stopTimes || [] : []));
