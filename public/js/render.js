@@ -30,6 +30,7 @@ export function routeCard(route, selected) {
       <div class="arr">הגעה<b>${fmtTime(route.arrival)}</b></div>
     </div>
     <div class="legs-strip">${route.legs.map(pill).join('<span class="sep">‹</span>')}</div>
+    ${first?.estimatedDelayMin ? `<div class="mini">הזמנים של קו ${esc(first.line)} תוקנו לפי ${first.estimatedDelayMin > 0 ? 'איחור' : 'הקדמה'} משוער של ${Math.abs(first.estimatedDelayMin)} דק'</div>` : ''}
     ${off ? `<div class="alight">רד מקו ${esc(first.line)} בתחנת <b>${esc(off)}</b> (${fmtTime(first.endTime)})</div>` : ''}
     <div class="facts">
       <span>${route.transfers === 0 ? 'בלי החלפות' : `${route.transfers} החלפות`}</span>
@@ -110,7 +111,7 @@ export function timeline(route) {
         <span>נסיעה ${fmtDur(leg.durationMin)}</span>
         <span>${leg.numStops} תחנות עד הירידה</span>
         ${leg.agency ? `<span>${esc(leg.agency)}</span>` : ''}
-        <span>${leg.realTime ? '● זמן אמת' : 'מתוכנן'}</span>
+        <span>${leg.realTime ? '● זמן אמת' : leg.estimatedDelayMin ? `מתוקן לפי ${leg.estimatedDelayMin > 0 ? 'איחור' : 'הקדמה'} של ~${Math.abs(leg.estimatedDelayMin)} דק'` : 'מתוכנן'}</span>
       </div>
       ${stopsList(intermediate)}
       <div class="meta"><span class="get-off">רד בתחנת ${esc(leg.to?.name)} · ${fmtTime(leg.endTime)}</span></div>

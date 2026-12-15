@@ -200,6 +200,8 @@ function resetTrip() {
   state.tripStops = null;
   state.stopIndex = -1;
   $('dirBox').hidden = true;
+  $('tripBox').hidden = true;
+  $('etaBox').hidden = true;
   $('nextStopBox').hidden = true;
 }
 
@@ -235,11 +237,20 @@ function showCandidates(cands, key) {
     .map(
       (c, i) => `<button type="button" class="chip${i === idx ? ' on' : ''}" data-i="${i}">
       <span>לכיוון <b>${esc(c.headsign || '?')}</b></span>
-      <span class="mini">${c.minutesFromNow >= 0 ? `בעוד ${c.minutesFromNow} דק'` : `לפני ${-c.minutesFromNow} דק'`} · ${fmtTime(c.time)}${c.realTime ? ' · זמן אמת' : ''}</span></button>`,
+      <span class="mini">${whenText(c)}</span></button>`,
     )
     .join('');
   $('dirBox').hidden = false;
   selectCandidate(idx);
+}
+
+// "in 4 min" / "scheduled 8 min ago (probably late)"
+function whenText(t) {
+  const m = t.minutesFromNow;
+  const at = fmtTime(t.time);
+  if (t.realTime) return m >= 0 ? `בעוד ${m} דק' · ${at} · זמן אמת` : `עבר לפני ${-m} דק' · זמן אמת`;
+  if (m >= 0) return `לפי הלו"ז בעוד ${m} דק' · ${at}`;
+  return `לפי הלו"ז לפני ${-m} דק' · ${at} (כנראה מאחר)`;
 }
 
 $('dirChips').addEventListener('click', (e) => {
@@ -249,8 +260,37 @@ $('dirChips').addEventListener('click', (e) => {
   selectCandidate(+b.dataset.i);
 });
 
-async function selectCandidate(i) {
+function selectCandidate(i) {
   const c = state.candidates[i];
+  if (!c) return;
+  // the exact bus: the chosen one + other trips of the same direction
+  const trips = [c, ...(c.others || [])].sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  state.tripOptions = trips.map((t) => ({ ...t, stopName: c.stopName }));
+  const sel = state.tripOptions.findIndex((t) => t.tripId === c.tripId);
+  $('tripChips').innerHTML = state.tripOptions
+    .map((t, k) => `<button type="button" class="chip${k === sel ? ' on' : ''}" data-k="${k}"><span><b>${fmtTime(t.time)}</b></span><span class="mini">${esc(whenText(t).replace(/ · \d\d:\d\d/, ''))}</span></button>`)
+    .join('');
+  $('tripBox').hidden = state.tripOptions.length < 2;
+  $('etaBox').hidden = state.mode !== 'next';
+  selectTrip(state.tripOptions[sel]);
+}
+
+$('tripChips').addEventListener('click', (e) => {
+  const b = e.target.closest('.chip');
+  if (!b) return;
+  [...$('tripChips').children].forEach((x) => x.classList.toggle('on', x === b));
+  selectTrip(state.tripOptions[+b.dataset.k]);
+});
+
+$('etaChips').addEventListener('click', (e) => {
+  const b = e.target.closest('.chip');
+  if (!b) return;
+  $('etaMin').value = b.dataset.v;
+  [...$('etaChips').children].forEach((x) => x.classList.toggle('on', x === b));
+});
+$('etaMin').addEventListener('input', () => [...$('etaChips').children].forEach((x) => x.classList.toggle('on', x.dataset.v === $('etaMin').value)));
+
+async function selectTrip(c) {
   if (!c) return;
   const token = (state.selToken = (state.selToken || 0) + 1);
   state.tripId = c.tripId;
@@ -326,6 +366,7 @@ $('planForm').addEventListener('submit', async (e) => {
     stopIndex: state.stopIndex >= 0 ? state.stopIndex : undefined,
     stopId: state.stop?.stopId,
     mode: state.mode,
+    etaMin: state.mode === 'next' && $('etaMin').value !== '' ? $('etaMin').value : undefined,
     dest: `${state.dest.lat},${state.dest.lon}`,
     destStopId: state.dest.stopId,
     destName: state.dest.name,
