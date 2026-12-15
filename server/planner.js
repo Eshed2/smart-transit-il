@@ -93,9 +93,25 @@ function simplifyPlace(p) {
  * Returns one candidate per direction (headsign), best first.
  */
 export async function findTripCandidates(api, { stopId, line, mode = 'next', now = Date.now() }) {
-  const from = new Date(now - 45 * 60_000).toISOString();
-  const res = await api.stoptimes({ stopId, time: from, n: 150, radius: 150 });
-  const all = res?.stopTimes || [];
+  // Busy stops (central stations, Azrieli…) can have hundreds of departures an hour,
+  // so one "next N departures" query from 45 min ago may never reach "now".
+  // Query several time windows and merge.
+  const windows = [-45, -15, 10, 40].map((m) => new Date(now + m * 60_000).toISOString());
+  const results = await Promise.allSettled(
+    windows.map((time) => api.stoptimes({ stopId, time, n: 150, radius: 150 })),
+  );
+  if (results.every((r) => r.status === 'rejected')) throw results[0].reason;
+  const seenSt = new Set();
+  const all = [];
+  for (const r of results) {
+    if (r.status !== 'fulfilled') continue;
+    for (const st of r.value?.stopTimes || []) {
+      const key = `${st.tripId}|${st.place?.stopId}`;
+      if (seenSt.has(key)) continue;
+      seenSt.add(key);
+      all.push(st);
+    }
+  }
   const ofLine = all.filter((st) => lineMatches(st, line) && !st.tripCancelled && !st.cancelled);
 
   if (!ofLine.length) {
@@ -107,9 +123,14 @@ export async function findTripCandidates(api, { stopId, line, mode = 'next', now
     .map((st) => {
       const t = ms(placeTime(st.place));
       const diff = (t - now) / 60_000; // minutes, + = in the future
-      // "next": bus should arrive soon (allow it to be 2 min late vs data).
-      // "current": the bus is at the stop now, so closest time either way.
-      const score = mode === 'next' ? (diff >= -2 ? diff : 1000 - diff) : Math.abs(diff);
+      // Without live data, the bus you're sitting on is often LATE vs the timetable,
+      // so its scheduled time at this stop may already be in the past. Trips up to
+      // 30 min "in the past" stay candidates; the one closest to now wins.
+      // With live data a passed time really means it passed.
+      let score;
+      if (st.realTime) score = diff >= -2 ? Math.abs(diff) : 1000;
+      else if (mode === 'next') score = diff >= -30 ? Math.abs(diff) : 1000;
+      else score = diff >= -30 ? Math.abs(diff) : 1000;
       return {
         tripId: st.tripId,
         line: lineName(st),
@@ -127,12 +148,20 @@ export async function findTripCandidates(api, { stopId, line, mode = 'next', now
     .filter((c) => c.score < 1000 && c.minutesFromNow < 90)
     .sort((a, b) => a.score - b.score);
 
+  // one candidate per direction + the other trips of that direction, so the
+  // user can say "no, I'm on the 15:42 one".
   const byDirection = new Map();
   for (const c of scored) {
     const key = normLine(c.headsign) || c.tripId;
-    if (!byDirection.has(key)) byDirection.set(key, c);
+    if (!byDirection.has(key)) byDirection.set(key, { ...c, others: [] });
+    else {
+      const d = byDirection.get(key);
+      if (d.others.length < 4 && !d.others.some((o) => o.tripId === c.tripId))
+        d.others.push({ tripId: c.tripId, time: c.time, minutesFromNow: c.minutesFromNow, realTime: c.realTime, stopId: c.stopId });
+    }
   }
   const candidates = [...byDirection.values()];
+  for (const c of candidates) c.others.sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
   if (!candidates.length) {
     throw new PlanError('NO_ACTIVE_TRIP', `לא נמצאה נסיעה פעילה של קו ${line} סביב השעה הנוכחית בתחנה הזו`, {
       lines: summarizeLines(all),
@@ -216,6 +245,38 @@ export function locateStopIndex(stops, { stopId, lat, lon, name }) {
   return -1;
 }
 
+/**
+ * How late (+) or early (-) is the bus, in ms?
+ * - etaMin given: the user says the bus reaches stop `idx` in etaMin minutes.
+ * - otherwise (mode 'next'): if the timetable says it should already have been
+ *   at that stop, assume it is late and arrives in ~1 minute.
+ * - mode 'current': the bus is at stop `idx` right now.
+ * Live (real-time) trips are not shifted.
+ */
+export function estimateDelayMs(trip, idx, { mode = 'next', etaMin, now = Date.now() } = {}) {
+  if (trip.realTime && (etaMin === undefined || etaMin === null || Number.isNaN(etaMin))) return 0;
+  const stop = trip.stops[idx];
+  const sched = ms(placeTime(stop));
+  if (Number.isNaN(sched)) return 0;
+  let delay = 0;
+  if (etaMin !== undefined && etaMin !== null && !Number.isNaN(etaMin)) delay = now + etaMin * 60_000 - sched;
+  else if (mode === 'current') delay = now - sched;
+  else delay = sched < now ? now + 60_000 - sched : 0;
+  const clamp = Math.max(-15 * 60_000, Math.min(60 * 60_000, delay));
+  return Math.abs(clamp) < 60_000 ? 0 : clamp;
+}
+
+/** Shift every stop time of the trip by delayMs (estimated, not live). */
+export function applyDelay(trip, delayMs) {
+  if (!delayMs) return trip;
+  const sh = (iso) => (iso ? new Date(ms(iso) + delayMs).toISOString() : iso);
+  return {
+    ...trip,
+    estimatedDelayMin: Math.round(delayMs / 60_000),
+    stops: trip.stops.map((s) => ({ ...s, arrival: sh(s.arrival || s.scheduledArrival), departure: sh(s.departure || s.scheduledDeparture) })),
+  };
+}
+
 // ---------- step 3: where could I get off? ----------
 export function chooseAlightCandidates(stops, fromIdx, dest, max = 7) {
   // 'fromIdx' is the first stop the bus has NOT passed yet.
@@ -292,6 +353,7 @@ function buildOption({ now, trip, fromIdx, alightIdx, itinerary }) {
       routeColor: trip.routeColor,
       tripId: trip.tripId,
       current: true, // "stay on the bus you're on"
+      estimatedDelayMin: trip.estimatedDelayMin || 0,
       from: boardStop,
       to: alight,
       startTime: new Date(now).toISOString(),
@@ -453,7 +515,8 @@ async function settleAll(promises) {
  * Main entry: user is on `tripId`, at/approaching stop `fromIdx`, going to `dest`.
  * dest: { lat, lon, stopId?, name }
  */
-export async function planFromBus(api, { trip, fromIdx, dest, now = Date.now(), maxCandidates = 7 }) {
+export async function planFromBus(api, { trip: rawTrip, fromIdx, dest, now = Date.now(), maxCandidates = 7, delayMs = 0 }) {
+  const trip = applyDelay(rawTrip, delayMs);
   const toPlace = dest.stopId || `${dest.lat},${dest.lon}`;
   const candIdxs = chooseAlightCandidates(trip.stops, fromIdx, dest, maxCandidates);
 
@@ -486,6 +549,8 @@ export async function planFromBus(api, { trip, fromIdx, dest, now = Date.now(), 
   return {
     ...result,
     trip: { tripId: trip.tripId, line: trip.line, headsign: trip.headsign, kind: trip.kind },
+    estimatedDelayMin: trip.estimatedDelayMin || 0,
+    adjustedStops: trip.stops,
     evaluatedStops: candIdxs.map((i) => trip.stops[i].name),
     partial: errors.length > 0,
     generatedAt: new Date(now).toISOString(),

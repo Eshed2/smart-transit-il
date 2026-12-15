@@ -11,6 +11,7 @@ import {
   findTripCandidates,
   getTripStops,
   locateStopIndex,
+  estimateDelayMs,
   planFromBus,
   planFromPoint,
   findLineNearPoint,
@@ -130,13 +131,16 @@ const routes = {
   // the lines that stop here in the next hour ("choose a line from a list")
   async '/api/stop-lines'(q) {
     const stopId = req(q, 'stopId', 'תחנה');
-    const res = await transitous.stoptimes({
-      stopId,
-      time: new Date(Date.now() - 30 * 60_000).toISOString(),
-      n: 150,
-      radius: 150,
-    });
-    return { lines: summarizeLines(res?.stopTimes || []) };
+    // several windows so busy stops still show every line of the coming hour
+    const now = Date.now();
+    const res = await Promise.allSettled(
+      [-10, 20, 50].map((m) =>
+        transitous.stoptimes({ stopId, time: new Date(now + m * 60_000).toISOString(), n: 150, radius: 150 }),
+      ),
+    );
+    if (res.every((r) => r.status === 'rejected')) throw res[0].reason;
+    const all = res.flatMap((r) => (r.status === 'fulfilled' ? r.value?.stopTimes || [] : []));
+    return { lines: summarizeLines(all) };
   },
 
   // which trip of line X at stop Y is the user on? (one per direction)
@@ -181,15 +185,21 @@ const routes = {
     if (fromIdx >= trip.stops.length)
       throw new PlanError('END_OF_LINE', 'זו התחנה האחרונה של הקו. תכנן מסלול מהמיקום הנוכחי.');
 
+    // correct for a late/early bus: user-given ETA to the stop, or automatic guess
+    const etaMin = optNum(q, 'etaMin');
+    const delayMs = estimateDelayMs(trip, idx, { mode, etaMin });
+
     const result = await planFromBus(transitous, {
       trip,
       fromIdx,
       dest,
+      delayMs,
       maxCandidates: config.maxAlightCandidates,
     });
+    const { adjustedStops, ...rest } = result;
     return {
-      ...result,
-      tripStops: trip.stops,
+      ...rest,
+      tripStops: adjustedStops,
       tripGeometry: trip.geometry,
       fromIndex: fromIdx,
       dest,
