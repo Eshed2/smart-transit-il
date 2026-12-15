@@ -59,6 +59,23 @@
           <span class="mini">לאיזה כיוון?</span>
           <div id="dirChips" class="chips"></div>
         </div>
+        <div id="tripBox" class="sub" hidden>
+          <span class="mini">איזה אוטובוס בדיוק? (לפי השעה בלוח הזמנים)</span>
+          <div id="tripChips" class="chips"></div>
+        </div>
+        <div id="etaBox" class="sub" hidden>
+          <label for="etaMin" class="mini">בעוד כמה דקות האוטובוס מגיע לתחנה הזו? (לא חובה, משפר את הדיוק כשהאוטובוס מאחר)</label>
+          <div class="row">
+            <input id="etaMin" type="number" inputmode="numeric" min="0" max="90" placeholder="דקות">
+          </div>
+          <div id="etaChips" class="chips">
+            <button type="button" class="chip" data-v="1">1</button>
+            <button type="button" class="chip" data-v="2">2</button>
+            <button type="button" class="chip" data-v="4">4</button>
+            <button type="button" class="chip" data-v="6">6</button>
+            <button type="button" class="chip" data-v="10">10</button>
+          </div>
+        </div>
         <div id="nextStopBox" class="sub" hidden>
           <label for="nextStop" class="mini">התחנה הבאה במסלול (אפשר לתקן)</label>
           <select id="nextStop"></select>
