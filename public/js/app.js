@@ -2,6 +2,9 @@ import { api, ApiError, esc, fmtTime, fmtDur, toast, store, debounce, getPositio
 import { createMap, drawRoute, showMe } from './map.js';
 import { routeCard, compareTable, timeline } from './render.js';
 import { startNavigation } from './nav.js';
+import { initTheme } from './theme.js';
+
+initTheme(document.getElementById('themeToggle'));
 
 const $ = (id) => document.getElementById(id);
 

@@ -1,9 +1,9 @@
 // Service worker: caches the app shell so it opens instantly.
 // Transit data (/api) is never cached here – it must always be fresh.
-const CACHE = 'stil-v1';
+const CACHE = 'stil-v2';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/manifest.webmanifest',
-  '/js/app.js', '/js/util.js', '/js/map.js', '/js/render.js', '/js/nav.js',
+  '/js/app.js', '/js/util.js', '/js/map.js', '/js/render.js', '/js/nav.js', '/js/theme.js',
   '/icons/icon-192.png', '/icons/icon-512.png',
 ];
 

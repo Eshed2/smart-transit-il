@@ -8,6 +8,15 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="נווט תחבורה">
   <title>נווט תחבורה ציבורית</title>
+  <script>
+    // apply a saved light/dark choice before the CSS loads (no flash). Full logic: js/theme.js
+    try {
+      var t = localStorage.getItem('stil-theme');
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', '#163a8a');
+    } catch (e) {}
+  </script>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
@@ -23,7 +32,16 @@
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="4" width="22" height="20" rx="5" fill="currentColor"/><rect x="8" y="8" width="16" height="7" rx="2" fill="#fff"/><circle cx="11" cy="19.5" r="1.8" fill="#fff"/><circle cx="21" cy="19.5" r="1.8" fill="#fff"/><rect x="8" y="24" width="3" height="4" rx="1" fill="currentColor"/><rect x="21" y="24" width="3" height="4" rx="1" fill="currentColor"/></svg>
       <span>נווט תחבורה</span>
     </div>
-    <span id="netState" class="net" hidden>אין חיבור</span>
+    <div class="top-actions">
+      <span id="netState" class="net" hidden>אין חיבור</span>
+      <button id="themeToggle" class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="מצב כהה">
+        <span aria-hidden="true">מצב כהה</span>
+        <span class="track" aria-hidden="true"><span class="knob">
+          <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <svg class="moon" viewBox="0 0 24 24"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z" fill="currentColor"/></svg>
+        </span></span>
+      </button>
+    </div>
   </header>
 
   <!-- ============ PLANNER ============ -->
