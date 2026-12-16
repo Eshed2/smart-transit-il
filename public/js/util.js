@@ -88,7 +88,10 @@ export function decodePolyline(geom) {
 }
 
 export const KIND_LABEL = { bus: 'אוטובוס', rail: 'רכבת', lightrail: 'רכבת קלה', walk: 'הליכה', other: 'תחבורה' };
-export const KIND_COLOR = { bus: '#0b8a4a', rail: '#0a5cff', lightrail: '#c2185b', walk: '#6b7280', other: '#444' };
+// Hex values for Leaflet (SVG stroke attributes can't read CSS variables). Keep in sync with styles.css.
+export const KIND_COLOR = { bus: '#0a7d43', rail: '#0a5cff', lightrail: '#c2185b', walk: '#6b7280', other: '#6b7280' };
+// Theme-aware CSS colours for HTML elements (switch with light/dark mode).
+export const KIND_CSS = { bus: 'var(--bus)', rail: 'var(--rail)', lightrail: 'var(--lrt)', walk: 'var(--walk)', other: 'var(--walk)' };
 
 export const ICONS = {
   bus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 3h12a3 3 0 0 1 3 3v10a2 2 0 0 1-1 1.7V20a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H7v1a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2.3A2 2 0 0 1 3 16V6a3 3 0 0 1 3-3Zm0 3v5h12V6H6Zm1.5 7.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm9 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/></svg>',

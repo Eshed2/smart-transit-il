@@ -1,5 +1,5 @@
 // Rendering of route cards, comparison table and the step-by-step timeline.
-import { esc, fmtTime, fmtDur, fmtDist, KIND_LABEL, KIND_COLOR, ICONS } from './util.js';
+import { esc, fmtTime, fmtDur, fmtDist, KIND_LABEL, KIND_CSS, ICONS } from './util.js';
 
 const BADGE = { fastest: 'הכי מהיר', minTransfers: 'מינימום החלפות', minWalk: 'מינימום הליכה' };
 const minutesBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 60000);
@@ -91,7 +91,7 @@ export function timeline(route) {
   const legs = route.legs;
   let n = 0;
   const items = legs.map((leg, i) => {
-    const color = KIND_COLOR[leg.kind];
+    const color = KIND_CSS[leg.kind] || KIND_CSS.other;
     const ins = legInstruction(leg, i, legs);
     if (leg.kind === 'walk') {
       return `<li class="walk" style="--c:${color}"><span class="dot"></span>
@@ -117,6 +117,6 @@ export function timeline(route) {
       <div class="meta"><span class="get-off">רד בתחנת ${esc(leg.to?.name)} · ${fmtTime(leg.endTime)}</span></div>
     </li>`;
   });
-  items.push(`<li style="--c:#d93025"><span class="dot"></span><div class="st">הגעת ליעד · ${fmtTime(route.arrival)}</div></li>`);
+  items.push(`<li style="--c:var(--danger)"><span class="dot"></span><div class="st">הגעת ליעד · ${fmtTime(route.arrival)}</div></li>`);
   return `<ol class="tl">${items.join('')}</ol>`;
 }
